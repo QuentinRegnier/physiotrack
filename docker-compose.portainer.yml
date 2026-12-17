@@ -1,0 +1,93 @@
+# PhysioTrack — Portainer Stack Compose File (Prebuilt Images)
+# Paste this file directly into Portainer -> Stacks -> Add Stack -> Web editor,
+# and supply the environment variables below in Portainer's Environment Variables panel.
+#
+# Required Portainer Environment Variables:
+#   POSTGRES_PASSWORD   (strong random password)
+#   SECRET_KEY          (64-char hex secret: openssl rand -hex 32)
+#   BACKEND_IMAGE       (e.g. ghcr.io/<your-org>/physiotrack-backend:1.0.0)
+#   FRONTEND_IMAGE      (e.g. ghcr.io/<your-org>/physiotrack-frontend:1.0.0)
+#
+# Optional Environment Variables:
+#   POSTGRES_DB=physiotrack
+#   POSTGRES_USER=physiotrack
+#   FRONTEND_PORT=8080
+#   DEFAULT_LANGUAGE=en
+#   COOKIE_SECURE=true  (set true when served behind HTTPS reverse proxy)
+#   CORS_ORIGINS=https://physiotrack.example.com
+
+services:
+  physiotrack-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-physiotrack}
+      POSTGRES_USER: ${POSTGRES_USER:-physiotrack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Portainer env}
+    volumes:
+      - physiotrack_pgdata:/var/lib/postgresql/data
+    networks:
+      - physiotrack_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-physiotrack} -d ${POSTGRES_DB:-physiotrack}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  physiotrack-backend:
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE in Portainer env}
+    restart: unless-stopped
+    depends_on:
+      physiotrack-db:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-PhysioTrack}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      ENVIRONMENT: production
+      DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-en}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in Portainer env}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-14}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      POSTGRES_DB: ${POSTGRES_DB:-physiotrack}
+      POSTGRES_USER: ${POSTGRES_USER:-physiotrack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Portainer env}
+      POSTGRES_HOST: physiotrack-db
+      POSTGRES_PORT: 5432
+      RUN_MIGRATIONS: "true"
+    networks:
+      - physiotrack_internal
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+  physiotrack-frontend:
+    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE in Portainer env}
+    restart: unless-stopped
+    depends_on:
+      physiotrack-backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    networks:
+      - physiotrack_internal
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  physiotrack_pgdata:
+
+networks:
+  physiotrack_internal:
+    driver: bridge

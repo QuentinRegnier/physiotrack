@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+*.sqlite
+*.db
+.env
+frontend/node_modules
+frontend/dist
+.idea
+.vscode
+*.log
+backups

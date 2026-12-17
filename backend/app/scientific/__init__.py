@@ -1,0 +1,1 @@
+"""Scientific calculation engine package."""
